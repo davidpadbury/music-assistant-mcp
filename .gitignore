@@ -36,6 +36,7 @@ ENV/
 .env
 .env.local
 .mise.local.toml
+.identifying-denylist
 
 # OS
 .DS_Store

@@ -1,0 +1,37 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+
+// Keep secrets and identifying information (home IPs, emails, tokens,
+// Music Assistant instance ids, personal strings) out of this public repo.
+// Install once per clone: `hk install --mise`. Rules live in .gitleaks.toml;
+// personal strings go in the gitignored .identifying-denylist.
+
+local gitleaks_staged = new Step {
+  check = "gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml"
+}
+
+local gitleaks_message = new Step {
+  check = "gitleaks stdin --redact --no-banner --config .gitleaks.toml < {{commit_msg_file}}"
+}
+
+local denylist_staged = new Step {
+  check = "sh scripts/scan-denylist.sh"
+}
+
+local denylist_message = new Step {
+  check = "sh scripts/scan-denylist.sh {{commit_msg_file}}"
+}
+
+hooks {
+  ["pre-commit"] {
+    steps {
+      ["gitleaks"] = gitleaks_staged
+      ["denylist"] = denylist_staged
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["gitleaks-message"] = gitleaks_message
+      ["denylist-message"] = denylist_message
+    }
+  }
+}

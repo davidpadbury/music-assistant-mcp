@@ -12,6 +12,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history for `mise run secrets`
 
       - name: Setup mise
         uses: jdx/mise-action@v2

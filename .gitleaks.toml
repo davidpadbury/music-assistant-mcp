@@ -1,0 +1,44 @@
+# Secret + identifying-information scan for this public repo.
+# Run via hk hooks (hk.pkl) and `mise run secrets` (CI).
+# Personal strings that must not appear but also can't be listed here
+# (names, hostnames, home IPs...) go in the gitignored .identifying-denylist.
+
+title = "music-assistant-mcp"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "private-ipv4"
+description = "Private/LAN IPv4 address (reveals home network details)"
+regex = '''\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b'''
+keywords = ["10.", "192.168.", "172."]
+[[rules.allowlists]]
+description = "Documented example address"
+regexes = ['''^192\.168\.1\.100$''']
+
+[[rules]]
+id = "email-address"
+description = "Email address"
+regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b'''
+keywords = ["@"]
+[[rules.allowlists]]
+description = "Non-personal addresses"
+regexes = [
+  '''^noreply@anthropic\.com$''',
+  '''@users\.noreply\.github\.com$''',
+  '''@example\.(?:com|org|net)$''',
+]
+
+[[rules]]
+id = "music-assistant-provider-instance"
+description = "Music Assistant provider instance id (unique to one installation)"
+regex = '''\b(?:builtin|spotify|apple_music|opensubsonic|tidal|qobuz|deezer|ytmusic|plex|jellyfin|filesystem_local|filesystem_smb|soundcloud|tunein|radiobrowser)--[A-Za-z0-9]{8}\b'''
+keywords = ["--"]
+
+[[rules]]
+id = "music-assistant-token"
+description = "Music Assistant access token assigned in config or env"
+regex = '''(?i)MUSIC_ASSISTANT_TOKEN["']?\s*[:=]\s*["']?([A-Za-z0-9._~+/-]{16,})'''
+secretGroup = 1
+keywords = ["music_assistant_token"]

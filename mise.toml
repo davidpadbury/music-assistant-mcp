@@ -1,4 +1,6 @@
 [tools]
+gitleaks = "8.30.1"
+hk = "2.14.0"
 uv = "latest"
 
 [tasks.test]
@@ -29,6 +31,14 @@ run = "uv run ruff format . --check"
 description = "Run ty type checker"
 run = "uv run ty check src"
 
+[tasks.secrets]
+description = "Scan all commits and commit messages for secrets and identifying info"
+run = [
+  "gitleaks git --redact --no-banner --config .gitleaks.toml",
+  "git log --all --format=%B | gitleaks stdin --redact --no-banner --config .gitleaks.toml",
+  "sh scripts/scan-denylist.sh --history",
+]
+
 [tasks.check]
-description = "Run all checks (lint, format, typecheck, test)"
-depends = ["lint", "format-check", "typecheck", "test"]
+description = "Run all checks (lint, format, typecheck, test, secrets)"
+depends = ["lint", "format-check", "typecheck", "test", "secrets"]
