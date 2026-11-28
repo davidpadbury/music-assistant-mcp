@@ -225,15 +225,17 @@ take a moment longer. Cover images are linked by URL rather than uploaded, so th
 **Play music on a speaker**
 
 ```python
-ma_list_players()                                     # → player ids
-ma_search(query="Beatles Abbey Road")                 # → album URI
+ma_list_players()  # → player ids
+ma_search(query="Beatles Abbey Road")  # → album URI
 ma_play_media(queue_id="living_room", media="spotify://album/xxx")
 ```
 
 **Multi-room audio**
 
 ```python
-ma_group(action="join", player_ids=["kitchen", "bedroom"], target_player_id="living_room")
+ma_group(
+    action="join", player_ids=["kitchen", "bedroom"], target_player_id="living_room"
+)
 # all three speakers now play in sync, led by the living room
 ```
 
@@ -247,12 +249,16 @@ ma_play_media(queue_id="living_room", media="spotify://track/xxx", option="add")
 **Build a playlist in order**
 
 ```python
-ma_search(query="Bon Iver", media_types=["track"])    # → track URIs
+ma_search(query="Bon Iver", media_types=["track"])  # → track URIs
 ma_edit_playlist(action="create", name="Late Night")  # → library://playlist/42
-ma_edit_playlist(action="add_tracks", playlist="library://playlist/42",
-                 uris=["...://track/a", "...://track/b", "...://track/c"])
-ma_edit_playlist(action="move_tracks", playlist="library://playlist/42",
-                 positions=[3], to_position=1)        # → c, a, b
+ma_edit_playlist(
+    action="add_tracks",
+    playlist="library://playlist/42",
+    uris=["...://track/a", "...://track/b", "...://track/c"],
+)
+ma_edit_playlist(
+    action="move_tracks", playlist="library://playlist/42", positions=[3], to_position=1
+)  # → c, a, b
 ```
 
 **Quick controls**
@@ -261,7 +267,9 @@ ma_edit_playlist(action="move_tracks", playlist="library://playlist/42",
 ma_playback(queue_id="living_room", command="pause")
 ma_playback(queue_id="living_room", command="next")
 ma_volume(player_id="living_room", level=50)
-ma_transfer_queue(source_queue_id="living_room", target_queue_id="kitchen")  # carries on where it left off
+ma_transfer_queue(
+    source_queue_id="living_room", target_queue_id="kitchen"
+)  # carries on where it left off
 ```
 
 ## 🔑 IDs at a glance
