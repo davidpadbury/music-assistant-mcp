@@ -4,7 +4,14 @@ import pytest
 from mcp.server.mcpserver import MCPServer
 
 from music_assistant_mcp.client import with_reconnect
-from music_assistant_mcp.tools import music, playback, players, queue, result
+from music_assistant_mcp.tools import (
+    music,
+    playback,
+    players,
+    playlists,
+    queue,
+    result,
+)
 
 
 async def mock_get_client():
@@ -57,16 +64,27 @@ def test_music_tools_register():
     assert "ma_browse" in tool_names
 
 
+def test_playlist_tools_register():
+    """Test that playlist tools register correctly."""
+    mcp = MCPServer("test")
+    playlists.register_tools(mcp, mock_get_client)
+
+    tool_names = [t.name for t in mcp._tool_manager._tools.values()]
+    assert "ma_playlist" in tool_names
+    assert "ma_edit_playlist" in tool_names
+
+
 def test_all_tools_register():
-    """Test that all 13 tools register without conflict."""
+    """Test that all 15 tools register without conflict."""
     mcp = MCPServer("test")
     players.register_tools(mcp, mock_get_client)
     playback.register_tools(mcp, mock_get_client)
     queue.register_tools(mcp, mock_get_client)
     music.register_tools(mcp, mock_get_client)
+    playlists.register_tools(mcp, mock_get_client)
 
     tool_names = [t.name for t in mcp._tool_manager._tools.values()]
-    assert len(tool_names) == 13
+    assert len(tool_names) == 15
 
     expected_tools = [
         "ma_list_players",
@@ -82,6 +100,8 @@ def test_all_tools_register():
         "ma_transfer_queue",
         "ma_search",
         "ma_browse",
+        "ma_playlist",
+        "ma_edit_playlist",
     ]
     for tool in expected_tools:
         assert tool in tool_names, f"Missing tool: {tool}"
@@ -227,8 +247,11 @@ def test_read_tools_advertise_output_schemas():
     players.register_tools(mcp, mock_get_client)
     music.register_tools(mcp, mock_get_client)
     queue.register_tools(mcp, mock_get_client)
+    playlists.register_tools(mcp, mock_get_client)
 
     tools = {t.name: t for t in mcp._tool_manager.list_tools()}
+    assert tools["ma_playlist"].output_schema["title"] == "PlaylistPayload"
+    assert "tracks" in tools["ma_playlist"].output_schema["properties"]
     assert tools["ma_list_players"].output_schema["title"] == "PlayersPayload"
     assert "players" in tools["ma_list_players"].output_schema["properties"]
     assert tools["ma_search"].output_schema["title"] == "SearchPayload"

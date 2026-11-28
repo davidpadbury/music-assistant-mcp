@@ -134,6 +134,21 @@ services:
 | `ma_search` | Search for artists, albums, tracks, playlists, or radio stations |
 | `ma_browse` | Browse music provider content hierarchically |
 
+### Playlist Tools
+
+| Tool | Purpose |
+|------|---------|
+| `ma_playlist` | List library playlists (optionally only editable ones), or show a playlist's tracks with their positions |
+| `ma_edit_playlist` | Create a playlist, add tracks (append or insert at a position), remove or move tracks, rename, or delete |
+
+Track order is preserved: tracks are added in the order given, and `move_tracks` /
+`add_tracks` with `position` let you arrange them. Appending and removing work on any
+editable playlist (your own Music Assistant, Spotify, Subsonic, … playlists). Inserting,
+moving, renaming and deleting are limited to Music Assistant's own (builtin) playlists —
+create one (omit `provider`) when order matters. Music Assistant can only append and
+remove playlist tracks, so inserts and moves rewrite the playlist from the first changed
+position and verify the result.
+
 ## Common Workflows
 
 ### Play Music on a Speaker
@@ -159,6 +174,18 @@ services:
 2. ma_play_media(queue_id="living_room", media="spotify://track/xxx", option="add")
 ```
 
+### Build a Playlist in Order
+
+```
+1. ma_search(query="Bon Iver", media_types=["track"])          → Get track URIs
+2. ma_edit_playlist(action="create", name="Late Night")         → library://playlist/42
+3. ma_edit_playlist(action="add_tracks", playlist="library://playlist/42",
+                    uris=["...://track/a", "...://track/b", "...://track/c"])
+4. ma_playlist(playlist="library://playlist/42")                → Tracks with positions 1..3
+5. ma_edit_playlist(action="move_tracks", playlist="library://playlist/42",
+                    positions=[3], to_position=1)               → c, a, b
+```
+
 ### Control What's Playing
 
 ```
@@ -179,6 +206,7 @@ ma_transfer_queue(source_queue_id="living_room", target_queue_id="kitchen")
 - **player_id**: Identifies a speaker (e.g., "living_room"). Get from `ma_list_players`
 - **queue_id**: Usually the same as player_id. Each player has its own queue
 - **item_id**: Identifies a track in a queue. Get from `ma_queue`
+- **position**: 1-based place of a track in a playlist. Get from `ma_playlist`; positions shift after every edit
 - **URI**: Identifies a media item (e.g., "spotify://track/abc123"). Get from `ma_search` or `ma_browse`
 
 ## Tips

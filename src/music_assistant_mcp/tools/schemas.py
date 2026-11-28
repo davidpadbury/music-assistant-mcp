@@ -134,3 +134,50 @@ class BrowsePayload(BaseModel):
     kind: str = "browse"
     folders: list[BrowseItem] = []
     media: list[BrowseItem] = []
+
+
+class PlaylistBrief(BaseModel):
+    """Machine-readable playlist."""
+
+    name: str | None = None
+    uri: str | None = None
+    item_id: str
+    provider: str | None = Field(
+        default=None,
+        description="Backing provider domain, e.g. 'builtin' (Music Assistant) or 'spotify'",
+    )
+    owner: str | None = None
+    is_editable: bool = False
+
+
+class PlaylistTrack(BaseModel):
+    """Machine-readable playlist track."""
+
+    position: int = Field(description="1-based position in the playlist")
+    name: str | None = None
+    uri: str | None = None
+    artist: str | None = Field(
+        default=None,
+        description="Primary artist name (first of `artists`). Prefer this scalar over the list.",
+    )
+    artists: list[str] = Field(
+        default=[],
+        description="All artist names, in order. This is a LIST, not a scalar.",
+    )
+    album: str | None = None
+    duration: int | None = None
+
+
+class PlaylistPayload(BaseModel):
+    """Result of ma_playlist: a playlist listing, or one playlist's tracks."""
+
+    kind: str = Field(description="'list' (playlists) or 'tracks' (one playlist)")
+    playlist: PlaylistBrief | None = None
+    total: int | None = Field(
+        default=None, description="Track count (tracks kind only)"
+    )
+    offset: int
+    limit: int
+    has_more: bool
+    playlists: list[PlaylistBrief] = []
+    tracks: list[PlaylistTrack] = []
