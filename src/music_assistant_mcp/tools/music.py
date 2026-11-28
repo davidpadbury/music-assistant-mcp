@@ -11,6 +11,7 @@ from music_assistant_models.enums import MediaType
 from pydantic import BaseModel, Field
 
 from ..client import tool_errors, with_reconnect
+from .playlists import playlist_capabilities, playlist_label
 from .schemas import BrowsePayload, SearchPayload
 
 
@@ -31,6 +32,8 @@ def _media_brief(item, media_type: str) -> dict[str, Any]:
         album = getattr(item, "album", None)
         if album is not None:
             brief["album"] = getattr(album, "name", None)
+    if media_type == "playlist":
+        brief.update(playlist_capabilities(item))
     return brief
 
 
@@ -76,6 +79,8 @@ def _format_search(payload: dict[str, Any]) -> str:
                     extra += f" ({item['album']})"
             elif item.get("media_type") == "album" and item.get("artists"):
                 extra = f" by {item['artists'][0]}"
+            elif item.get("media_type") == "playlist" and item.get("provider"):
+                extra = f" ({playlist_label(item)})"
             uri = item.get("uri")
             uri_str = f" `{uri}`" if uri else ""
             lines.append(f"- {item['name']}{extra}{uri_str}")

@@ -139,13 +139,15 @@ services:
 | Tool | Purpose |
 |------|---------|
 | `ma_playlist` | List library playlists (optionally only editable ones), or show a playlist's tracks with their positions |
-| `ma_edit_playlist` | Create a playlist, add tracks (append or insert at a position), remove or move tracks, rename, or delete |
+| `ma_edit_playlist` | Create a playlist, add tracks (append or insert at a position), remove or move tracks, rename, set its cover image, or delete |
 
 Track order is preserved: tracks are added in the order given, and `move_tracks` /
 `add_tracks` with `position` let you arrange them. Appending and removing work on any
 editable playlist (your own Music Assistant, Spotify, Subsonic, … playlists). Inserting,
-moving, renaming and deleting are limited to Music Assistant's own (builtin) playlists —
-create one (omit `provider`) when order matters. Music Assistant can only append and
+moving, renaming, setting the image (`image_url`, linked rather than uploaded) and deleting
+are limited to Music Assistant's own (builtin) playlists — create one (omit `provider`)
+when order matters. Each playlist result includes `allowed_actions` and `can_reorder`, and
+refused edits return a machine-readable `error_code`, so clients can check before acting. Music Assistant can only append and
 remove playlist tracks, so inserts and moves rewrite the playlist from the first changed
 position and verify the result.
 

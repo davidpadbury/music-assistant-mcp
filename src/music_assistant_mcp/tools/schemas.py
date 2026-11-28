@@ -44,6 +44,24 @@ class MediaBrief(BaseModel):
         description="All artist names, in order. This is a LIST, not a scalar.",
     )
     album: str | None = None
+    provider: str | None = Field(
+        default=None,
+        description=(
+            "Playlists only: backing provider domain, e.g. 'builtin' "
+            "(Music Assistant) or 'spotify'"
+        ),
+    )
+    is_editable: bool | None = Field(
+        default=None, description="Playlists only: whether you can edit it"
+    )
+    allowed_actions: list[str] | None = Field(
+        default=None,
+        description="Playlists only: ma_edit_playlist actions it supports",
+    )
+    can_reorder: bool | None = Field(
+        default=None,
+        description="Playlists only: supports move_tracks / add_tracks position",
+    )
 
 
 class SearchPayload(BaseModel):
@@ -147,7 +165,22 @@ class PlaylistBrief(BaseModel):
         description="Backing provider domain, e.g. 'builtin' (Music Assistant) or 'spotify'",
     )
     owner: str | None = None
+    image_url: str | None = Field(
+        default=None, description="Cover image URL, if the playlist has one"
+    )
     is_editable: bool = False
+    allowed_actions: list[str] = Field(
+        default=[],
+        description=(
+            "ma_edit_playlist actions this playlist supports; empty if read-only. "
+            "Music Assistant playlists allow all; other providers only "
+            "add_tracks (append) and remove_tracks."
+        ),
+    )
+    can_reorder: bool = Field(
+        default=False,
+        description="Whether move_tracks and add_tracks with position are supported",
+    )
 
 
 class PlaylistTrack(BaseModel):

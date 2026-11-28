@@ -42,6 +42,8 @@ async def test_playlist_lifecycle_preserves_order(mcp: MCPServer, track_uris):
     created = await call(mcp, "ma_edit_playlist", action="create", name=PLAYLIST_NAME)
     assert created["ok"], created
     uri = created["playlist"]["uri"]
+    assert created["playlist"]["can_reorder"] is True
+    assert "move_tracks" in created["playlist"]["allowed_actions"]
     try:
 
         async def current() -> list[str]:
@@ -96,6 +98,18 @@ async def test_playlist_lifecycle_preserves_order(mcp: MCPServer, track_uris):
         )
         assert bad["ok"] is False
 
+        image = "https://example.com/cover.jpg"
+        set_img = await call(
+            mcp, "ma_edit_playlist", action="set_image", playlist=uri, image_url=image
+        )
+        assert set_img["ok"] and set_img["playlist"]["image_url"] == image, set_img
+        listed = await call(mcp, "ma_playlist", playlist=uri)
+        assert listed["playlist"]["image_url"] == image
+        cleared = await call(
+            mcp, "ma_edit_playlist", action="set_image", playlist=uri, image_url=""
+        )
+        assert cleared["ok"] and cleared["playlist"]["image_url"] is None, cleared
+
         renamed = await call(
             mcp,
             "ma_edit_playlist",
@@ -113,3 +127,25 @@ async def test_list_editable_playlists(mcp: MCPServer):
     listed = await call(mcp, "ma_playlist", editable_only=True, limit=5)
     assert listed["kind"] == "list"
     assert all(p["is_editable"] for p in listed["playlists"])
+
+
+async def test_reorder_refused_on_provider_playlist(mcp: MCPServer):
+    """Non-Music-Assistant playlists refuse reordering before any write."""
+    listed = await call(mcp, "ma_playlist", editable_only=True, limit=200)
+    others = [p for p in listed["playlists"] if not p["can_reorder"]]
+    if not others:
+        pytest.skip("No editable playlist on a streaming provider")
+    target = others[0]
+    assert target["allowed_actions"] == ["add_tracks", "remove_tracks"]
+
+    refused = await call(
+        mcp,
+        "ma_edit_playlist",
+        action="move_tracks",
+        playlist=target["uri"],
+        positions=[1],
+        to_position=2,
+    )
+    assert refused["ok"] is False
+    assert refused["error_code"] == "unsupported_for_provider"
+    assert refused["playlist"]["allowed_actions"] == target["allowed_actions"]

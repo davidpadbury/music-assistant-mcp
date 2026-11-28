@@ -14,7 +14,9 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 from music_assistant_client import MusicAssistantClient
-from music_assistant_models.enums import MediaType
+from music_assistant_models.enums import ImageType, MediaType
+from music_assistant_models.media_items import MediaItemImage
+from music_assistant_models.unique_list import UniqueList
 from pydantic import BaseModel, Field
 
 from ..client import tool_errors, with_reconnect
@@ -40,16 +42,69 @@ def _is_builtin(playlist) -> bool:
     return BUILTIN_DOMAIN in _provider_domains(playlist)
 
 
+# Edits that persist on any editable playlist vs. only on Music Assistant's
+# own (builtin) playlists: on streaming providers a rename/delete would only
+# touch the local library record, and the remove-then-re-add rewrite used for
+# ordering is not safe against their caches.
+APPEND_REMOVE_ACTIONS = ["add_tracks", "remove_tracks"]
+BUILTIN_ONLY_ACTIONS = ["move_tracks", "rename", "set_image", "delete"]
+
+PROVIDER_LABELS = {BUILTIN_DOMAIN: "Music Assistant"}
+
+
+def playlist_allowed_actions(playlist) -> list[str]:
+    """ma_edit_playlist actions this playlist supports (empty if read-only)."""
+    if not getattr(playlist, "is_editable", False):
+        return []
+    if _is_builtin(playlist):
+        return [*APPEND_REMOVE_ACTIONS, *BUILTIN_ONLY_ACTIONS]
+    return list(APPEND_REMOVE_ACTIONS)
+
+
+def playlist_capabilities(playlist) -> dict[str, Any]:
+    """Structured capability fields shared by ma_playlist and ma_search."""
+    domains = _provider_domains(playlist)
+    allowed = playlist_allowed_actions(playlist)
+    return {
+        "provider": domains[0] if domains else None,
+        "is_editable": bool(getattr(playlist, "is_editable", False)),
+        "allowed_actions": allowed,
+        "can_reorder": "move_tracks" in allowed,
+    }
+
+
+def _provider_label(domain: str | None) -> str:
+    return PROVIDER_LABELS.get(domain or "", domain or "unknown")
+
+
+def _capability_label(p: dict[str, Any]) -> str:
+    """Human summary of what can be done, e.g. 'editable: append/remove only'."""
+    if not p["is_editable"]:
+        return "read-only"
+    if p["can_reorder"]:
+        return "editable · reorderable"
+    return "editable: append/remove only"
+
+
+def _image_url(playlist) -> str | None:
+    image = getattr(playlist, "image", None)
+    return getattr(image, "path", None) or None
+
+
+def playlist_label(p: dict[str, Any]) -> str:
+    """'Music Assistant · editable · reorderable' style summary of a brief."""
+    return f"{_provider_label(p.get('provider'))} · {_capability_label(p)}"
+
+
 def _playlist_brief(playlist) -> dict[str, Any]:
     """Machine-readable playlist fields."""
-    domains = _provider_domains(playlist)
     return {
         "name": getattr(playlist, "name", None),
         "uri": getattr(playlist, "uri", None),
         "item_id": str(getattr(playlist, "item_id", "")),
-        "provider": domains[0] if domains else None,
         "owner": getattr(playlist, "owner", None) or None,
-        "is_editable": bool(getattr(playlist, "is_editable", False)),
+        "image_url": _image_url(playlist),
+        **playlist_capabilities(playlist),
     }
 
 
@@ -107,10 +162,7 @@ def _format_playlist(payload: dict[str, Any]) -> str:
         if not payload["playlists"]:
             lines.append("No playlists found.")
         for p in payload["playlists"]:
-            flags = [p["provider"] or "unknown"]
-            if p["is_editable"]:
-                flags.append("editable")
-            lines.append(f"- {p['name']} `{p['uri']}` ({', '.join(flags)})")
+            lines.append(f"- {p['name']} `{p['uri']}` ({playlist_label(p)})")
         if payload["has_more"]:
             next_offset = payload["offset"] + len(payload["playlists"])
             lines.append(f"\n**More playlists available.** Use `offset={next_offset}`.")
@@ -121,10 +173,9 @@ def _format_playlist(payload: dict[str, Any]) -> str:
         return "\n".join(lines)
 
     p = payload["playlist"]
-    editable = "editable" if p["is_editable"] else "read-only"
     lines = [
         f"# {p['name']}",
-        f"`{p['uri']}` · {p['provider']} · {editable} · {payload['total']} tracks\n",
+        f"`{p['uri']}` · {playlist_label(p)} · {payload['total']} tracks\n",
     ]
     for t in payload["tracks"]:
         by = f" — {t['artist']}" if t["artist"] else ""
@@ -157,6 +208,10 @@ async def _resolve_library_playlist(client: MusicAssistantClient, uri: str):
 
 class PlaylistEditError(Exception):
     """A playlist write did not land as requested."""
+
+    def __init__(self, message: str, **fields: Any):
+        super().__init__(message)
+        self.fields = fields
 
 
 def _plan_insert(
@@ -282,7 +337,8 @@ async def _rewrite_tail(
         raise PlaylistEditError(
             f"Re-adding tracks after position {start} failed; the playlist "
             f"now has {len(result)} tracks. Missing URIs, in order: "
-            f"{[u for u in tail if u not in result]}"
+            f"{[u for u in tail if u not in result]}",
+            missing_uris=[u for u in tail if u not in result],
         )
     return result
 
@@ -374,7 +430,13 @@ def register_tools(
         """Input for creating or modifying a playlist."""
 
         action: Literal[
-            "create", "add_tracks", "remove_tracks", "move_tracks", "rename", "delete"
+            "create",
+            "add_tracks",
+            "remove_tracks",
+            "move_tracks",
+            "rename",
+            "set_image",
+            "delete",
         ] = Field(
             description=(
                 "'create' = new playlist (needs name), "
@@ -385,6 +447,8 @@ def register_tools(
                 "Music Assistant playlists only), "
                 "'rename' = change name (needs playlist, name; Music Assistant "
                 "playlists only), "
+                "'set_image' = set or clear the cover image (needs playlist, "
+                "image_url; Music Assistant playlists only), "
                 "'delete' = permanently delete (needs playlist; Music Assistant "
                 "playlists only)"
             )
@@ -401,7 +465,10 @@ def register_tools(
             description=(
                 "For create: where to create it, as a provider domain or instance "
                 "id (e.g. 'spotify'). Omit for a Music Assistant playlist, which "
-                "can hold tracks from any provider."
+                "can hold tracks from any provider and supports every action. "
+                "Playlists on other providers only allow add_tracks (append) and "
+                "remove_tracks, so omit this if you will need to insert, "
+                "reorder, rename or delete."
             ),
         )
         uris: list[str] | None = Field(
@@ -436,12 +503,20 @@ def register_tools(
                 "occupy in the resulting playlist (1 = top)."
             ),
         )
+        image_url: str | None = Field(
+            default=None,
+            description=(
+                "For set_image: http(s) URL of the cover image (it is linked, not "
+                "uploaded, so it must stay reachable), e.g. an album's image_url. "
+                "Pass an empty string to clear the image."
+            ),
+        )
 
     @mcp.tool()
     @with_reconnect
     @tool_errors
     async def ma_edit_playlist(params: EditPlaylistInput) -> CallToolResult:
-        """Create, edit, reorder, rename, or delete a playlist.
+        """Create, edit, reorder, rename, set the image of, or delete a playlist.
 
         Track order is preserved: uris are added in the order given.
 
@@ -450,10 +525,11 @@ def register_tools(
         uris=[...]). Call ma_playlist first to see current positions before
         removing or moving tracks; positions shift after every edit.
 
-        Append and remove work on any editable playlist (your own Music
-        Assistant, Spotify, Subsonic... playlists). Inserting at a position,
-        moving, renaming and deleting are limited to Music Assistant
-        playlists; create one (omit provider) when order matters. Inserting or
+        Each playlist from ma_playlist/ma_search carries `allowed_actions` and
+        `can_reorder`; check them before editing. Music Assistant playlists
+        allow everything; other providers' playlists allow only add_tracks
+        (append, no position) and remove_tracks. When order matters, create a
+        Music Assistant playlist (omit provider). Inserting or
         moving rewrites the playlist from the first changed position onward,
         so edits near the top of a long playlist take a little longer.
         """
@@ -462,7 +538,9 @@ def register_tools(
 
         if params.action == "create":
             if not params.name:
-                return error_result("'create' requires name")
+                return error_result(
+                    "'create' requires name", error_code="missing_parameter"
+                )
             created = await music.create_playlist(params.name, params.provider)
             brief = _playlist_brief(created)
             return action_result(
@@ -473,7 +551,9 @@ def register_tools(
             )
 
         if not params.playlist:
-            return error_result(f"'{params.action}' requires playlist")
+            return error_result(
+                f"'{params.action}' requires playlist", error_code="missing_parameter"
+            )
         playlist = await _resolve_library_playlist(client, params.playlist)
         brief = _playlist_brief(playlist)
         item_id = brief["item_id"]
@@ -481,38 +561,46 @@ def register_tools(
         if not brief["is_editable"]:
             return error_result(
                 f"Playlist '{brief['name']}' is read-only (not owned by you or "
-                "generated by the provider). Create a new playlist instead."
+                "generated by the provider). Create a new playlist instead.",
+                error_code="read_only",
+                playlist=brief,
             )
 
-        reorders = params.action == "move_tracks" or (
-            params.action == "add_tracks" and params.position is not None
-        )
-        if reorders and not _is_builtin(playlist):
+        if params.action not in brief["allowed_actions"] or (
+            params.action == "add_tracks"
+            and params.position is not None
+            and not brief["can_reorder"]
+        ):
+            what = (
+                "Inserting at a position"
+                if params.action == "add_tracks"
+                else f"'{params.action}'"
+            )
             return error_result(
-                f"Inserting at a position or moving tracks is only supported for "
-                f"Music Assistant playlists; '{brief['name']}' lives on "
-                f"{brief['provider']}, where it is not safe. Omit position to "
-                "append, or reorder it in that service."
+                f"{what} is only supported for Music Assistant playlists; "
+                f"'{brief['name']}' lives on {brief['provider']}, which allows "
+                f"{brief['allowed_actions']} (add_tracks without position). "
+                "Do it in that service, or create a Music Assistant playlist.",
+                error_code="unsupported_for_provider",
+                playlist=brief,
             )
 
         if params.action in ("add_tracks", "remove_tracks", "move_tracks"):
             try:
                 return await _edit_tracks(music, params, brief)
             except PlaylistEditError as exc:
-                return error_result(f"Playlist '{brief['name']}': {exc}")
-
-        # rename/delete only persist for Music Assistant's own playlists; on a
-        # streaming provider they would change just the local library record.
-        if not _is_builtin(playlist):
-            return error_result(
-                f"'{params.action}' is only supported for Music Assistant "
-                f"playlists; '{brief['name']}' lives on {brief['provider']}. "
-                "Rename or delete it in that service instead."
-            )
+                return error_result(
+                    f"Playlist '{brief['name']}': {exc}",
+                    error_code="edit_failed",
+                    playlist=brief,
+                    **exc.fields,
+                )
 
         if params.action == "rename":
             if not params.name:
-                return error_result("'rename' requires name")
+                return error_result(
+                    "'rename' requires name", error_code="missing_parameter"
+                )
             old_name = brief["name"]
             playlist.name = params.name
             updated = await music.update_playlist(item_id, playlist, overwrite=True)
@@ -520,6 +608,44 @@ def register_tools(
             return action_result(
                 f"Renamed '{old_name}' to '{new_brief['name']}'",
                 action="rename",
+                playlist=new_brief,
+            )
+
+        if params.action == "set_image":
+            if params.image_url is None:
+                return error_result(
+                    "'set_image' requires image_url (empty string clears it)",
+                    error_code="missing_parameter",
+                )
+            url = params.image_url.strip()
+            if url and not url.startswith(("http://", "https://")):
+                return error_result(
+                    f"image_url must be an http(s) URL, got {url!r}",
+                    error_code="invalid_image_url",
+                )
+            playlist.metadata.images = UniqueList(
+                [
+                    MediaItemImage(
+                        type=ImageType.THUMB,
+                        path=url,
+                        provider=BUILTIN_DOMAIN,
+                        remotely_accessible=True,
+                    )
+                ]
+                if url
+                else []
+            )
+            updated = await music.update_playlist(item_id, playlist, overwrite=True)
+            new_brief = _playlist_brief(updated)
+            if new_brief["image_url"] != (url or None):
+                return error_result(
+                    f"Image update did not apply to '{brief['name']}'",
+                    error_code="edit_failed",
+                    playlist=new_brief,
+                )
+            return action_result(
+                f"{'Set' if url else 'Cleared'} image for '{brief['name']}'",
+                action="set_image",
                 playlist=new_brief,
             )
 
@@ -531,7 +657,9 @@ def register_tools(
                 playlist=brief,
             )
 
-        return error_result(f"Unknown action: {params.action}")
+        return error_result(
+            f"Unknown action: {params.action}", error_code="unknown_action"
+        )
 
     async def _edit_tracks(music, params, brief: dict[str, Any]) -> CallToolResult:
         """Apply add/remove/move, verifying the playlist afterwards."""
@@ -542,7 +670,9 @@ def register_tools(
 
         if params.action == "add_tracks":
             if not params.uris:
-                return error_result("'add_tracks' requires uris")
+                return error_result(
+                    "'add_tracks' requires uris", error_code="missing_parameter"
+                )
             if params.position is None or params.position > count:
                 result = await _append_verified(music, item_id, params.uris, count)
                 where = "end"
@@ -570,7 +700,8 @@ def register_tools(
                     raise PlaylistEditError(
                         f"Insert failed to restore {len(lost)} existing tracks "
                         f"after position {params.position}. Missing URIs, in "
-                        f"order: {lost}"
+                        f"order: {lost}",
+                        missing_uris=lost,
                     )
                 where = f"position {params.position}"
             added = len(result) - count
@@ -593,12 +724,17 @@ def register_tools(
             )
 
         if not params.positions:
-            return error_result(f"'{params.action}' requires positions")
+            return error_result(
+                f"'{params.action}' requires positions", error_code="missing_parameter"
+            )
         bad = sorted(p for p in set(params.positions) if not 1 <= p <= count)
         if bad:
             return error_result(
                 f"Positions out of range for '{name}' (1-{count}): {bad}. "
-                "Call ma_playlist for current positions."
+                "Call ma_playlist for current positions.",
+                error_code="invalid_positions",
+                invalid_positions=bad,
+                total_tracks=count,
             )
 
         if params.action == "remove_tracks":
@@ -614,12 +750,17 @@ def register_tools(
 
         # move_tracks
         if params.to_position is None:
-            return error_result("'move_tracks' requires to_position")
+            return error_result(
+                "'move_tracks' requires to_position", error_code="missing_parameter"
+            )
         moving = len(set(params.positions))
         max_to = count - moving + 1
         if params.to_position > max_to:
             return error_result(
-                f"to_position must be 1-{max_to} when moving {moving} of {count} tracks"
+                f"to_position must be 1-{max_to} when moving {moving} of {count} tracks",
+                error_code="invalid_positions",
+                max_to_position=max_to,
+                total_tracks=count,
             )
         target = _plan_move(current, params.positions, params.to_position)
         result = await _rewrite_tail(music, item_id, current, target)

@@ -47,6 +47,7 @@ def _track(name, uri, position, artist="A"):
 
 def _playlist(domain="builtin", editable=True):
     return NS(
+        image=NS(path="https://img/x.jpg"),
         name="Mix",
         uri="library://playlist/7",
         item_id=7,
@@ -75,20 +76,64 @@ def test_tracks_payload_has_positions_and_pages():
     ]
     assert payload["playlist"]["provider"] == "builtin"
     assert payload["playlist"]["item_id"] == "7"
+    assert payload["playlist"]["image_url"] == "https://img/x.jpg"
     text = playlists._format_playlist(payload)
     assert "2. T2 — A `x://track/2`" in text
     assert "offset=2" in text
 
 
-def test_list_payload_formats_editability():
+def test_allowed_actions_depend_on_provider_and_editability():
+    builtin = playlists.playlist_capabilities(_playlist())
+    assert builtin["allowed_actions"] == [
+        "add_tracks",
+        "remove_tracks",
+        "move_tracks",
+        "rename",
+        "set_image",
+        "delete",
+    ]
+    assert builtin["can_reorder"] is True
+    assert builtin["provider"] == "builtin"
+
+    spotify = playlists.playlist_capabilities(_playlist("spotify"))
+    assert spotify["allowed_actions"] == ["add_tracks", "remove_tracks"]
+    assert spotify["can_reorder"] is False
+
+    followed = playlists.playlist_capabilities(_playlist("spotify", editable=False))
+    assert followed["allowed_actions"] == []
+    assert followed["is_editable"] is False
+
+
+def test_list_payload_labels_capabilities():
     payload = playlists._list_payload(
-        [_playlist(), _playlist("spotify", editable=False)], 0, 50, False
+        [_playlist(), _playlist("spotify"), _playlist("spotify", editable=False)],
+        0,
+        50,
+        False,
     )
+    assert payload["playlists"][1]["allowed_actions"] == ["add_tracks", "remove_tracks"]
     text = playlists._format_playlist(payload)
-    assert "(builtin, editable)" in text
-    assert "(spotify)" in text
-    assert playlists._is_builtin(_playlist())
-    assert not playlists._is_builtin(_playlist("spotify"))
+    assert "(Music Assistant · editable · reorderable)" in text
+    assert "(spotify · editable: append/remove only)" in text
+    assert "(spotify · read-only)" in text
+
+
+def test_search_playlist_results_carry_capabilities():
+    from music_assistant_mcp.tools import music
+
+    results = NS(
+        artists=[],
+        albums=[],
+        tracks=[],
+        radio=[],
+        playlists=[_playlist("spotify")],
+    )
+    payload = music._search_payload("mix", results, 10)
+    brief = payload["playlists"][0]
+    assert brief["provider"] == "spotify"
+    assert brief["allowed_actions"] == ["add_tracks", "remove_tracks"]
+    assert brief["can_reorder"] is False
+    assert "(spotify · editable: append/remove only)" in music._format_search(payload)
 
 
 class FakeMusic:
@@ -140,8 +185,9 @@ async def test_append_retries_when_an_add_is_silently_dropped(fast):
 @pytest.mark.asyncio
 async def test_rewrite_tail_reports_lost_tracks(fast):
     music = FakeMusic(U[:3], drop_adds=99)
-    with pytest.raises(playlists.PlaylistEditError, match="Missing URIs"):
+    with pytest.raises(playlists.PlaylistEditError, match="Missing URIs") as exc:
         await playlists._rewrite_tail(music, "7", U[:3], ["u3", "u1", "u2"])
+    assert exc.value.fields == {"missing_uris": ["u3", "u1", "u2"]}
 
 
 @pytest.mark.asyncio

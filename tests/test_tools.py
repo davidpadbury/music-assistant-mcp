@@ -280,6 +280,19 @@ def test_error_result_builds_failure_payload():
     }
 
 
+def test_error_result_carries_structured_fields():
+    """Failures can carry machine-actionable fields alongside the message."""
+    res = result.error_result(
+        "nope", error_code="unsupported_for_provider", allowed_actions=["add_tracks"]
+    )
+    assert res.structured_content == {
+        "ok": False,
+        "error": "nope",
+        "error_code": "unsupported_for_provider",
+        "allowed_actions": ["add_tracks"],
+    }
+
+
 def test_album_uri_pattern_matches_album_uris_only():
     """Album URIs from ma_search are recognized for tracklist lookups."""
     m = music._ALBUM_URI.match("apple_music://album/12345")
