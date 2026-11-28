@@ -1,16 +1,57 @@
-# Music Assistant MCP Server
+<div align="center">
 
-An MCP (Model Context Protocol) server for controlling [Music Assistant](https://music-assistant.io/) - manage multi-room audio, playback queues, and search across music providers.
+# 🎶 Music Assistant MCP
 
-## Prerequisites
+**Let your AI assistant run the music in your home.**
+
+An [MCP](https://modelcontextprotocol.io/) server for [Music Assistant](https://music-assistant.io/): play music on any
+speaker, group rooms, manage queues, search every provider, and build playlists, all from a conversation.
+
+[![CI](https://github.com/davidpadbury/music-assistant-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/davidpadbury/music-assistant-mcp/actions/workflows/ci.yml)
+[![Docker](https://github.com/davidpadbury/music-assistant-mcp/actions/workflows/docker.yml/badge.svg)](https://github.com/davidpadbury/music-assistant-mcp/pkgs/container/music-assistant-mcp)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Quick start](#-quick-start) · [Tools](#-tools) · [Workflows](#-workflows) · [Docker](#-docker) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## ✨ What it can do
+
+| | |
+|---|---|
+| 🔊 **Speakers & rooms** | See every player, set or nudge volume, group rooms for synced multi-room audio, switch inputs, make announcements |
+| ▶️ **Playback** | Play, pause, skip, seek, and start any artist, album, track, playlist or radio station |
+| 📜 **Queues** | Inspect what's up next, shuffle/repeat, reorder or remove items, move playback to another room |
+| 🔎 **Discovery** | Search across all your providers (Spotify, Apple Music, Subsonic, radio...) and browse their libraries |
+| 💿 **Playlists** | Create playlists, add tracks in order, insert, move, remove, rename, set a cover image, delete |
+
+Every read tool returns **typed, structured results** (with an advertised output schema) next to a readable summary,
+and every change returns an assertable `ok` result with a machine-readable `error_code` when something is refused.
+
+### 💬 Try asking
+
+> *"Play some Bon Iver in the kitchen."*
+>
+> *"Group the living room and bedroom and turn them down to 30%."*
+>
+> *"What's playing in the office, and what's next?"*
+>
+> *"Make me a 'Late Night' playlist with ten mellow tracks, quietest first."*
+>
+> *"Move the music from the living room to the kitchen."*
+
+## 🚀 Quick start
+
+**You'll need**
 
 - A running [Music Assistant](https://music-assistant.io/) server
-- A long-lived access token (Settings > Users > Long-lived access token)
+- A long-lived access token (**Settings → Users → Long-lived access token**)
 - [uv](https://docs.astral.sh/uv/) installed
 
-## Installation
-
-No local installation required. Configure your MCP client to run directly from GitHub using `uvx`:
+No installation needed: `uvx` runs the server straight from GitHub. Add this to your MCP client:
 
 ```json
 {
@@ -30,16 +71,40 @@ No local installation required. Configure your MCP client to run directly from G
 }
 ```
 
-Add this configuration to:
-- **Claude Desktop**: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows)
-- **Claude Code**: `~/.claude.json`
-- **Cursor**: Settings > MCP
+<details>
+<summary><b>Where does this go?</b></summary>
 
-## Running over HTTP (modern MCP protocol)
+| Client | Config location |
+|---|---|
+| **Claude Desktop** | `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)<br>`%APPDATA%\Claude\claude_desktop_config.json` (Windows) |
+| **Claude Code** | `~/.claude.json`, or run `claude mcp add` (below) |
+| **Cursor** | Settings → MCP |
 
-By default the server speaks stdio, which is limited to MCP protocol version
-2025-11-25. To serve over streamable HTTP — required by proxies and clients
-that only support the 2026-07-28 protocol — run with:
+For Claude Code from the command line:
+
+```bash
+claude mcp add music-assistant \
+  -e MUSIC_ASSISTANT_URL=http://your-server:8095 \
+  -e MUSIC_ASSISTANT_TOKEN=your_token_here \
+  -- uvx --from git+https://github.com/davidpadbury/music-assistant-mcp music-assistant-mcp
+```
+
+</details>
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MUSIC_ASSISTANT_URL` | *(required)* | Your Music Assistant server, e.g. `http://your-server:8095` |
+| `MUSIC_ASSISTANT_TOKEN` | | Long-lived access token |
+| `MCP_TRANSPORT` | `stdio` | `stdio`, or `streamable-http` for the modern protocol |
+| `MCP_HOST` | `127.0.0.1` | Bind address when serving HTTP |
+| `MCP_PORT` | `8844` | Port when serving HTTP |
+
+## 🌐 Serving over HTTP
+
+By default the server speaks **stdio**, which is limited to MCP protocol version `2025-11-25`. Proxies and clients that
+only support the `2026-07-28` protocol need **streamable HTTP**:
 
 ```json
 {
@@ -55,16 +120,16 @@ that only support the 2026-07-28 protocol — run with:
 }
 ```
 
-Run this as a standalone process (shell, systemd, or your container runtime) —
-unlike the stdio config above, it is not spawned per-request by a client — and
-point a streamable-http client or proxy at the endpoint
-`http://127.0.0.1:8844/mcp`. Keep `MCP_HOST` at `127.0.0.1` unless you are
-deliberately exposing it on your network.
+Run it as a long-lived process (shell, systemd, or a container), since unlike stdio it isn't spawned by the client,
+and point your client or proxy at **`http://127.0.0.1:8844/mcp`**.
 
-## Running with Docker
+> [!WARNING]
+> Keep `MCP_HOST` at `127.0.0.1` unless you deliberately want to expose the server on your network.
 
-Prebuilt images are published to GitHub Container Registry:
-`ghcr.io/davidpadbury/music-assistant-mcp` (tags `latest` and `sha-<commit>`).
+## 🐳 Docker
+
+Prebuilt images are published to GitHub Container Registry as `ghcr.io/davidpadbury/music-assistant-mcp`
+(tags `latest` and `sha-<commit>`). The image serves streamable HTTP on port `8844`.
 
 ```bash
 docker run -d --name music-assistant-mcp -p 8844:8844 \
@@ -73,12 +138,8 @@ docker run -d --name music-assistant-mcp -p 8844:8844 \
   ghcr.io/davidpadbury/music-assistant-mcp
 ```
 
-The image serves streamable HTTP on port 8844 over the modern MCP protocol
-(`http://127.0.0.1:8844/mcp`). Set `MCP_TRANSPORT=stdio` to run it in stdio
-mode instead. The token is read from the `MUSIC_ASSISTANT_TOKEN` environment
-variable at runtime — it is never baked into the image.
-
-Compose equivalent:
+<details>
+<summary><b>Docker Compose</b></summary>
 
 ```yaml
 services:
@@ -92,133 +153,136 @@ services:
     restart: unless-stopped
 ```
 
-## Quick Start
+</details>
 
-1. **List available speakers**: Use `ma_list_players` to see all speakers and their current state
-2. **Search for music**: Use `ma_search` with a query to find songs, albums, artists, or playlists
-3. **Play music**: Use `ma_play_media` with the URI from search results and a player ID
-4. **Control playback**: Use `ma_playback` to play, pause, skip, or seek
+Set `MCP_TRANSPORT=stdio` to run the image in stdio mode instead. The token is read from the environment at runtime and
+is never baked into the image.
 
-## Available Tools
+## 🧰 Tools
 
-### Player Tools
+### 🔊 Players
 
 | Tool | Purpose |
-|------|---------|
+|---|---|
 | `ma_list_players` | List all speakers with volume, state, and group info |
-| `ma_volume` | Set volume level (0-100), adjust up/down, or mute/unmute for a single player |
-| `ma_group_volume` | Set or adjust volume for all players in a speaker group |
-| `ma_group` | Group speakers together or ungroup them |
+| `ma_volume` | Set volume (0–100), adjust up/down, or mute/unmute a single player |
+| `ma_group_volume` | Set or adjust volume for every player in a speaker group |
+| `ma_group` | Group speakers together, or ungroup them |
 | `ma_announce` | Play an announcement (spoken message or audio file) on a player |
 | `ma_select_source` | Switch a player's input source (e.g. TV, AUX, Spotify) |
 
-### Playback Tools
+### ▶️ Playback
 
 | Tool | Purpose |
-|------|---------|
-| `ma_playback` | Control playback: play, pause, stop, toggle, next, previous, seek |
-| `ma_play_media` | Play media URIs on a player with queue options (play, replace, next, add) |
+|---|---|
+| `ma_playback` | Play, pause, stop, toggle, next, previous, seek |
+| `ma_play_media` | Play media URIs on a player: play now, replace, play next, or add to the queue |
 
-### Queue Tools
+### 📜 Queues
 
 | Tool | Purpose |
-|------|---------|
-| `ma_queue` | Get queue contents, set shuffle/repeat, or clear the queue |
+|---|---|
+| `ma_queue` | See queue contents, set shuffle/repeat, or clear the queue |
 | `ma_queue_item` | Move or remove specific items in the queue |
-| `ma_transfer_queue` | Transfer playback from one player to another |
+| `ma_transfer_queue` | Move playback from one player to another |
 
-### Music Library Tools
+### 🔎 Library
 
 | Tool | Purpose |
-|------|---------|
+|---|---|
 | `ma_search` | Search for artists, albums, tracks, playlists, or radio stations |
-| `ma_browse` | Browse music provider content hierarchically |
+| `ma_browse` | Browse provider content hierarchically (album URIs list their tracks) |
 
-### Playlist Tools
+### 💿 Playlists
 
 | Tool | Purpose |
-|------|---------|
-| `ma_playlist` | List library playlists (optionally only editable ones), or show a playlist's tracks with their positions |
-| `ma_edit_playlist` | Create a playlist, add tracks (append or insert at a position), remove or move tracks, rename, set its cover image, or delete |
+|---|---|
+| `ma_playlist` | List library playlists (optionally just editable ones), or show a playlist's tracks with positions |
+| `ma_edit_playlist` | `create`, `add_tracks` (append or insert at a position), `remove_tracks`, `move_tracks`, `rename`, `set_image`, `delete` |
 
-Track order is preserved: tracks are added in the order given, and `move_tracks` /
-`add_tracks` with `position` let you arrange them. Appending and removing work on any
-editable playlist (your own Music Assistant, Spotify, Subsonic, … playlists). Inserting,
-moving, renaming, setting the image (`image_url`, linked rather than uploaded) and deleting
-are limited to Music Assistant's own (builtin) playlists — create one (omit `provider`)
-when order matters. Each playlist result includes `allowed_actions` and `can_reorder`, and
-refused edits return a machine-readable `error_code`, so clients can check before acting. Music Assistant can only append and
-remove playlist tracks, so inserts and moves rewrite the playlist from the first changed
-position and verify the result.
+**Order is preserved.** Tracks are added in the order given, and `position` / `move_tracks` let you arrange them.
 
-## Common Workflows
+| | Append & remove | Insert, move, rename, image, delete |
+|---|:---:|:---:|
+| **Music Assistant playlists** (created without `provider`) | ✅ | ✅ |
+| **Your Spotify / Subsonic / ... playlists** | ✅ | — |
+| **Followed or generated playlists** | — | — |
 
-### Play Music on a Speaker
+Each playlist result says exactly what it supports via `allowed_actions` and `can_reorder`, so clients can check before
+acting. When order matters, create a Music Assistant playlist.
 
-```
-1. ma_list_players()                           → Get player IDs
-2. ma_search(query="Beatles Abbey Road")       → Find the album, get URI
-3. ma_play_media(queue_id="living_room", media="spotify://album/xxx")
-```
+<details>
+<summary><b>How reordering works</b></summary>
 
-### Group Speakers for Multi-Room Audio
+Music Assistant itself can only append and remove playlist tracks. Inserts and moves therefore rewrite the playlist from
+the first changed position onward, then read it back to verify the exact order. Edits near the top of a long playlist
+take a moment longer. Cover images are linked by URL rather than uploaded, so the URL must stay reachable.
 
-```
-1. ma_list_players()                           → See available speakers
-2. ma_group(action="join", player_ids=["kitchen", "bedroom"], target_player_id="living_room")
-3. Now all three speakers play in sync
-```
+</details>
 
-### Add to the Current Queue
+## 🗺️ Workflows
 
-```
-1. ma_search(query="Bohemian Rhapsody", media_types=["track"])
-2. ma_play_media(queue_id="living_room", media="spotify://track/xxx", option="add")
+**Play music on a speaker**
+
+```python
+ma_list_players()                                     # → player ids
+ma_search(query="Beatles Abbey Road")                 # → album URI
+ma_play_media(queue_id="living_room", media="spotify://album/xxx")
 ```
 
-### Build a Playlist in Order
+**Multi-room audio**
 
-```
-1. ma_search(query="Bon Iver", media_types=["track"])          → Get track URIs
-2. ma_edit_playlist(action="create", name="Late Night")         → library://playlist/42
-3. ma_edit_playlist(action="add_tracks", playlist="library://playlist/42",
-                    uris=["...://track/a", "...://track/b", "...://track/c"])
-4. ma_playlist(playlist="library://playlist/42")                → Tracks with positions 1..3
-5. ma_edit_playlist(action="move_tracks", playlist="library://playlist/42",
-                    positions=[3], to_position=1)               → c, a, b
+```python
+ma_group(action="join", player_ids=["kitchen", "bedroom"], target_player_id="living_room")
+# all three speakers now play in sync, led by the living room
 ```
 
-### Control What's Playing
+**Add to what's playing**
 
-```
-- Pause: ma_playback(queue_id="living_room", command="pause")
-- Skip: ma_playback(queue_id="living_room", command="next")
-- Volume: ma_volume(player_id="living_room", level=50)
-```
-
-### Transfer Playback to Another Room
-
-```
-ma_transfer_queue(source_queue_id="living_room", target_queue_id="kitchen")
-→ Music moves to kitchen, continuing from the same position
+```python
+ma_search(query="Bohemian Rhapsody", media_types=["track"])
+ma_play_media(queue_id="living_room", media="spotify://track/xxx", option="add")
 ```
 
-## Understanding IDs
+**Build a playlist in order**
 
-- **player_id**: Identifies a speaker (e.g., "living_room"). Get from `ma_list_players`
-- **queue_id**: Usually the same as player_id. Each player has its own queue
-- **item_id**: Identifies a track in a queue. Get from `ma_queue`
-- **position**: 1-based place of a track in a playlist. Get from `ma_playlist`; positions shift after every edit
-- **URI**: Identifies a media item (e.g., "spotify://track/abc123"). Get from `ma_search` or `ma_browse`
+```python
+ma_search(query="Bon Iver", media_types=["track"])    # → track URIs
+ma_edit_playlist(action="create", name="Late Night")  # → library://playlist/42
+ma_edit_playlist(action="add_tracks", playlist="library://playlist/42",
+                 uris=["...://track/a", "...://track/b", "...://track/c"])
+ma_edit_playlist(action="move_tracks", playlist="library://playlist/42",
+                 positions=[3], to_position=1)        # → c, a, b
+```
 
-## Tips
+**Quick controls**
 
-- Always call `ma_list_players` first to discover available speakers and their IDs
-- Use `ma_search` to find media before trying to play it
-- When grouping speakers, the `target_player_id` becomes the group leader
-- Queue IDs are typically the same as player IDs
-- Use `option="add"` with `ma_play_media` to add to queue without interrupting current playback
+```python
+ma_playback(queue_id="living_room", command="pause")
+ma_playback(queue_id="living_room", command="next")
+ma_volume(player_id="living_room", level=50)
+ma_transfer_queue(source_queue_id="living_room", target_queue_id="kitchen")  # carries on where it left off
+```
 
-## License
+## 🔑 IDs at a glance
 
-MIT
+| ID | Identifies | Where to get it |
+|---|---|---|
+| `player_id` | A speaker, e.g. `living_room` | `ma_list_players` |
+| `queue_id` | A player's queue (usually the same as `player_id`) | `ma_list_players` |
+| `item_id` | A track in a queue | `ma_queue` |
+| URI | A media item, e.g. `spotify://track/abc123` | `ma_search`, `ma_browse` |
+| `position` | A track's 1-based place in a playlist (shifts after edits) | `ma_playlist` |
+
+> [!TIP]
+> Start with `ma_list_players` to discover speakers, search before playing, and use `option="add"` with
+> `ma_play_media` to queue music without interrupting what's playing. In a group, `target_player_id` becomes the leader.
+
+## 🤝 Contributing
+
+Development setup, checks, integration tests and the commit hooks that keep personal information out of this public
+repo are all covered in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 📄 License
+
+[MIT](LICENSE) © David Padbury
