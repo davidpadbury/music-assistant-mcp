@@ -104,6 +104,7 @@ def _playlist_brief(playlist) -> dict[str, Any]:
         "item_id": str(getattr(playlist, "item_id", "")),
         "owner": getattr(playlist, "owner", None) or None,
         "image_url": _image_url(playlist),
+        "favorite": getattr(playlist, "favorite", None),
         **playlist_capabilities(playlist),
     }
 
@@ -162,7 +163,8 @@ def _format_playlist(payload: dict[str, Any]) -> str:
         if not payload["playlists"]:
             lines.append("No playlists found.")
         for p in payload["playlists"]:
-            lines.append(f"- {p['name']} `{p['uri']}` ({playlist_label(p)})")
+            star = "★ " if p.get("favorite") else ""
+            lines.append(f"- {star}{p['name']} `{p['uri']}` ({playlist_label(p)})")
         if payload["has_more"]:
             next_offset = payload["offset"] + len(payload["playlists"])
             lines.append(f"\n**More playlists available.** Use `offset={next_offset}`.")
@@ -366,6 +368,10 @@ def register_tools(
             default=False,
             description="When listing, only return playlists you can edit",
         )
+        favorites_only: bool = Field(
+            default=False,
+            description="When listing, only return favorite playlists",
+        )
         limit: int = Field(
             default=50, ge=1, le=200, description="Maximum items to return (1-200)"
         )
@@ -380,7 +386,7 @@ def register_tools(
         """List library playlists, or show one playlist's tracks.
 
         - No `playlist`: lists playlists (use `editable_only=true` to find
-          ones you can add to).
+          ones you can add to, `favorites_only=true` for favorites).
         - With `playlist`: returns its tracks with 1-based positions, which
           ma_edit_playlist uses for removal.
 
@@ -397,7 +403,9 @@ def register_tools(
         elif params.editable_only:
             # Editability is not a server-side filter: fetch all, filter here
             everything = await client.music.get_library_playlists(
-                search=params.search, order_by="sort_name"
+                favorite=params.favorites_only or None,
+                search=params.search,
+                order_by="sort_name",
             )
             editable = [p for p in everything if getattr(p, "is_editable", False)]
             page = editable[params.offset : params.offset + params.limit]
@@ -409,6 +417,7 @@ def register_tools(
             )
         else:
             fetched = await client.music.get_library_playlists(
+                favorite=params.favorites_only or None,
                 search=params.search,
                 limit=params.limit + 1,
                 offset=params.offset,

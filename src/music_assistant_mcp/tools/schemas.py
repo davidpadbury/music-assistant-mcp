@@ -44,6 +44,10 @@ class MediaBrief(BaseModel):
         description="All artist names, in order. This is a LIST, not a scalar.",
     )
     album: str | None = None
+    favorite: bool | None = Field(
+        default=None,
+        description="true = favorite, false = disliked, null = neither or unknown",
+    )
     provider: str | None = Field(
         default=None,
         description=(
@@ -168,6 +172,10 @@ class PlaylistBrief(BaseModel):
     image_url: str | None = Field(
         default=None, description="Cover image URL, if the playlist has one"
     )
+    favorite: bool | None = Field(
+        default=None,
+        description="true = favorite (toggle with ma_favorite), false = disliked",
+    )
     is_editable: bool = False
     allowed_actions: list[str] = Field(
         default=[],
@@ -214,3 +222,49 @@ class PlaylistPayload(BaseModel):
     has_more: bool
     playlists: list[PlaylistBrief] = []
     tracks: list[PlaylistTrack] = []
+
+
+class FavoriteOutcome(BaseModel):
+    """Per-URI result of ma_favorite add/remove."""
+
+    uri: str
+    ok: bool
+    error: str | None = None
+    error_code: str | None = Field(
+        default=None,
+        description="not_found, not_in_library, unsupported_media_type or edit_failed",
+    )
+    item: MediaBrief | None = Field(
+        default=None, description="The library item after the change"
+    )
+
+
+class FavoritesPayload(BaseModel):
+    """Result of ma_favorite.
+
+    action='list' fills the per-type lists; add/remove fill ok/results;
+    add_now_playing fills ok/player_id.
+    """
+
+    ok: bool | None = Field(
+        default=None, description="add/remove/add_now_playing: all succeeded"
+    )
+    action: str | None = None
+    error: str | None = None
+    error_code: str | None = Field(
+        default=None, description="missing_parameter or nothing_playing"
+    )
+    player_id: str | None = None
+    succeeded: int | None = None
+    failed: int | None = None
+    results: list[FavoriteOutcome] = []
+    offset: int | None = None
+    limit: int | None = None
+    has_more: list[str] = Field(
+        default=[], description="list: media types with more favorites past this page"
+    )
+    artists: list[MediaBrief] = []
+    albums: list[MediaBrief] = []
+    tracks: list[MediaBrief] = []
+    playlists: list[MediaBrief] = []
+    radio: list[MediaBrief] = []

@@ -27,6 +27,7 @@ speaker, group rooms, manage queues, search every provider, and build playlists,
 | 📜 **Queues** | Inspect what's up next, shuffle/repeat, reorder or remove items, move playback to another room |
 | 🔎 **Discovery** | Search across all your providers (Spotify, Apple Music, Subsonic, radio...) and browse their libraries |
 | 💿 **Playlists** | Create playlists, add tracks in order, insert, move, remove, rename, set a cover image, delete |
+| ⭐ **Favorites** | Favorite tracks, albums, artists, playlists and stations, list them, or save the song that's playing |
 
 Every read tool returns **typed, structured results** (with an advertised output schema) next to a readable summary,
 and every change returns an assertable `ok` result with a machine-readable `error_code` when something is refused.
@@ -42,6 +43,8 @@ and every change returns an assertable `ok` result with a machine-readable `erro
 > *"Make me a 'Late Night' playlist with ten mellow tracks, quietest first."*
 >
 > *"Move the music from the living room to the kitchen."*
+>
+> *"I love this song, save it."*
 
 ## 🚀 Quick start
 
@@ -200,6 +203,8 @@ is never baked into the image.
 | `ma_playlist` | List library playlists (optionally just editable ones), or show a playlist's tracks with positions |
 | `ma_edit_playlist` | `create`, `add_tracks` (append or insert at a position), `remove_tracks`, `move_tracks`, `rename`, `set_image`, `delete` |
 
+Playlist listings show each playlist's `favorite` state, and `favorites_only=true` lists just your favorites.
+
 **Order is preserved.** Tracks are added in the order given, and `position` / `move_tracks` let you arrange them.
 
 | | Append & remove | Insert, move, rename, image, delete |
@@ -219,6 +224,15 @@ the first changed position onward, then read it back to verify the exact order. 
 take a moment longer. Cover images are linked by URL rather than uploaded, so the URL must stay reachable.
 
 </details>
+
+### ⭐ Favorites
+
+| Tool | Purpose |
+|---|---|
+| `ma_favorite` | `add` or `remove` favorites by URI, `list` them by type, or `add_now_playing` to save what a player is playing |
+
+Works for tracks, albums, artists, playlists and radio stations. Search, browse and playlist results carry a `favorite`
+field, and add/remove report an outcome per URI. Favoriting something not yet in your library adds it there too.
 
 ## 🧭 Workflows
 
@@ -259,6 +273,14 @@ ma_edit_playlist(
 ma_edit_playlist(
     action="move_tracks", playlist="library://playlist/42", positions=[3], to_position=1
 )  # → c, a, b
+```
+
+**Favorites**
+
+```python
+ma_favorite(action="add", uris=["library://playlist/42"])
+ma_favorite(action="list", media_types=["playlist"])
+ma_favorite(action="add_now_playing", player_id="kitchen")  # on radio, saves the track
 ```
 
 **Quick controls**

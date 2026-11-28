@@ -21,6 +21,7 @@ def _media_brief(item, media_type: str) -> dict[str, Any]:
         "name": getattr(item, "name", None),
         "uri": getattr(item, "uri", None),
         "media_type": media_type,
+        "favorite": getattr(item, "favorite", None),
     }
     artists = [
         a.name for a in getattr(item, "artists", None) or [] if getattr(a, "name", None)

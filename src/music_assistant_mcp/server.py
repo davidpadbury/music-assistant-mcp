@@ -11,7 +11,7 @@ from importlib.metadata import version as package_version
 from mcp.server.mcpserver import MCPServer
 
 from .client import get_client
-from .tools import music, playback, players, playlists, queue
+from .tools import favorites, music, playback, players, playlists, queue
 
 
 def _server_version() -> str:
@@ -31,6 +31,7 @@ playback.register_tools(mcp, get_client)
 queue.register_tools(mcp, get_client)
 music.register_tools(mcp, get_client)
 playlists.register_tools(mcp, get_client)
+favorites.register_tools(mcp, get_client)
 
 
 def http_bind_settings(env: Mapping[str, str] | None = None) -> tuple[str, int]:

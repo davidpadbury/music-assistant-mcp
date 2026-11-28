@@ -5,6 +5,7 @@ from mcp.server.mcpserver import MCPServer
 
 from music_assistant_mcp.client import with_reconnect
 from music_assistant_mcp.tools import (
+    favorites,
     music,
     playback,
     players,
@@ -75,16 +76,17 @@ def test_playlist_tools_register():
 
 
 def test_all_tools_register():
-    """Test that all 15 tools register without conflict."""
+    """Test that all 16 tools register without conflict."""
     mcp = MCPServer("test")
     players.register_tools(mcp, mock_get_client)
     playback.register_tools(mcp, mock_get_client)
     queue.register_tools(mcp, mock_get_client)
     music.register_tools(mcp, mock_get_client)
     playlists.register_tools(mcp, mock_get_client)
+    favorites.register_tools(mcp, mock_get_client)
 
     tool_names = [t.name for t in mcp._tool_manager._tools.values()]
-    assert len(tool_names) == 15
+    assert len(tool_names) == 16
 
     expected_tools = [
         "ma_list_players",
@@ -102,6 +104,7 @@ def test_all_tools_register():
         "ma_browse",
         "ma_playlist",
         "ma_edit_playlist",
+        "ma_favorite",
     ]
     for tool in expected_tools:
         assert tool in tool_names, f"Missing tool: {tool}"
@@ -248,8 +251,11 @@ def test_read_tools_advertise_output_schemas():
     music.register_tools(mcp, mock_get_client)
     queue.register_tools(mcp, mock_get_client)
     playlists.register_tools(mcp, mock_get_client)
+    favorites.register_tools(mcp, mock_get_client)
 
     tools = {t.name: t for t in mcp._tool_manager.list_tools()}
+    assert tools["ma_favorite"].output_schema["title"] == "FavoritesPayload"
+    assert "playlists" in tools["ma_favorite"].output_schema["properties"]
     assert tools["ma_playlist"].output_schema["title"] == "PlaylistPayload"
     assert "tracks" in tools["ma_playlist"].output_schema["properties"]
     assert tools["ma_list_players"].output_schema["title"] == "PlayersPayload"
