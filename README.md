@@ -171,7 +171,7 @@ is never baked into the image.
 | `ma_announce` | Play an announcement (spoken message or audio file) on a player |
 | `ma_select_source` | Switch a player's input source (e.g. TV, AUX, Spotify) |
 
-### ▶️ Playback
+### 🎵 Playback
 
 | Tool | Purpose |
 |---|---|
@@ -220,7 +220,7 @@ take a moment longer. Cover images are linked by URL rather than uploaded, so th
 
 </details>
 
-## 🗺️ Workflows
+## 🧭 Workflows
 
 **Play music on a speaker**
 
